@@ -7,7 +7,7 @@ P=Path(__file__).resolve().parent
 raw=pd.read_csv(P/'data_raw.csv')
 d=raw.drop_duplicates().copy()
 d['month']=pd.to_datetime(d['month'],errors='raise')
-for c in ['city','category','order_size']:
+for c in ['city','category','order_size','delivery_type']:
     d[c]=d[c].str.strip().str.title()
 # Restore a missing city only when the same seller has one unambiguous city.
 for i in d.index[d.city.isna()]:
@@ -22,6 +22,13 @@ assert d.isna().sum().sum()==0
 assert (d[['orders','avg_order_value_kzt','non_delivery_cost_kzt','delivery_cost_kzt']]>0).all().all()
 assert d.year.eq(d.month.dt.year).all()
 assert len(d)==1440
+assert d.weight_kg.between(.2,4.9).all()
+assert d.delivery_type.isin(['City','National','Express']).all()
+# Check official fee consistency without regenerating the raw file.
+v=d[d.year.eq(2026)]
+x=v.avg_order_value_kzt
+expected=np.select([x<1000,x<3000,x<5000,x<10000],[49.14,149.14,199.14,np.where(v.delivery_type.eq('City'),699.14,799.14)],default=v.delivery_type.map({'City':1099.14,'National':1299.14,'Express':1699.14}))
+assert np.allclose(v.delivery_cost_kzt,expected)
 # IQR flag is diagnostic, not a deletion rule; valid extreme costs are retained.
 for c in ['avg_order_value_kzt','delivery_cost_kzt','profit_per_order_kzt']:
     q1,q3=d[c].quantile([.25,.75]); iqr=q3-q1
